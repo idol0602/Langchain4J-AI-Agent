@@ -1,0 +1,10 @@
+services:
+  pgvector-db:
+    image: pgvector/pgvector:pg16
+    container_name: ai-agent-db
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=product_db
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=secure_password

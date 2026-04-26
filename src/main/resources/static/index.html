@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Streaming Test</title>
+    <style>
+        :root { --bg-color: #f4f7f6; --chat-bg: #ffffff; --primary: #007bff; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg-color); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .chat-container { width: 100%; max-width: 600px; height: 80vh; background: var(--chat-bg); box-shadow: 0 10px 25px rgba(0,0,0,0.1); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+        .header { background: var(--primary); color: white; padding: 15px; text-align: center; font-weight: bold; }
+        #chat-window { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid #eee; }
+        .message { padding: 10px 15px; border-radius: 18px; max-width: 80%; line-height: 1.5; font-size: 14px; }
+        .user-msg { align-self: flex-end; background-color: var(--primary); color: white; border-bottom-right-radius: 2px; }
+        .ai-msg { align-self: flex-start; background-color: #e9e9eb; color: #333; border-bottom-left-radius: 2px; white-space: pre-wrap; }
+        .error-msg { align-self: flex-start; background-color: #ffebee; color: #c62828; border-left: 4px solid #c62828; border-radius: 4px; }
+        .input-area { padding: 15px; display: flex; gap: 10px; background: #fff; }
+        input { flex: 1; padding: 10px 15px; border: 1px solid #ddd; border-radius: 25px; outline: none; }
+        button { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 25px; cursor: pointer; transition: 0.3s; }
+        button:disabled { background: #ccc; }
+        .thinking { color: #888; font-style: italic; font-size: 12px; margin-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="header">LangChain4j AI Assistant</div>
+    <div id="chat-window">
+    </div>
+    <div class="input-area">
+        <input type="text" id="userInput" placeholder="Nhập câu hỏi về chính sách hoặc sản phẩm..." onkeypress="if(event.key === 'Enter') sendMessage()">
+        <button id="sendBtn" onclick="sendMessage()">Gửi</button>
+    </div>
+</div>
+
+<script>
+    const chatWindow = document.getElementById('chat-window');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    function appendMessage(role, text) {
+        const div = document.createElement('div');
+        div.className = `message ${role}-msg`;
+        div.innerText = text;
+        chatWindow.appendChild(div);
+        chatWindow.scrollTop = chatWindow.scrollHeight;
+        return div;
+    }
+
+    function sendMessage() {
+        const message = userInput.value.trim();
+        if (!message) return;
+
+        // 1. Hiển thị tin nhắn người dùng
+        appendMessage('user', message);
+        userInput.value = '';
+        sendBtn.disabled = true;
+
+        // 2. Tạo khung tin nhắn AI trống để nạp token vào
+        const aiMsgDiv = appendMessage('ai', '');
+
+        // Lưu ý: API của bạn là GET /api/ai/stream?message=...
+        const url = `/api/ai/stream?message=${encodeURIComponent(message)}`;
+        const eventSource = new EventSource(url);
+
+        eventSource.onmessage = (event) => {
+            // Chúng ta cộng dồn vào khung tin nhắn AI
+            aiMsgDiv.innerText += event.data;
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        };
+        eventSource.addEventListener('error', (err) => {
+            console.log("Error event received:", err);
+            eventSource.close();
+            sendBtn.disabled = false;
+        });
+
+
+        eventSource.onerror = (err) => {
+            // Kiểm tra nếu có tin nhắn lỗi từ server
+            if (aiMsgDiv.innerText.includes('❌') || aiMsgDiv.innerText.includes('⏱️') || aiMsgDiv.innerText.includes('⚠️')) {
+                // Đã hiển thị lỗi từ server
+            } else if (aiMsgDiv.innerText === '') {
+                // Không nhận được phản hồi nào, hiển thị lỗi chung
+                appendMessage('error', '❌ Lỗi kết nối. Vui lòng thử lại.');
+            }
+            console.log("Stream ended or error occurred");
+            eventSource.close();
+            sendBtn.disabled = false;
+        };
+    }
+</script>
+
+</body>
+</html>
