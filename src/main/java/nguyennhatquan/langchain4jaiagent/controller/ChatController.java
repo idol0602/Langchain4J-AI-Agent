@@ -1,4 +1,4 @@
-package nguyennhatquan.langchain4jaiagent.web;
+package nguyennhatquan.langchain4jaiagent.controller;
 
 import lombok.RequiredArgsConstructor;
 import nguyennhatquan.langchain4jaiagent.service.Assistant;
@@ -18,18 +18,30 @@ public class ChatController {
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@RequestParam String message) {
         SseEmitter emitter = new SseEmitter(180_000L);
+        StringBuilder buffer = new StringBuilder();
 
         try {
             assistant.chat(message)
                     .onPartialResponse(token -> {
                         try {
-                            emitter.send(token);
+                            String formattedToken = formatToken(token, buffer);
+                            if (!formattedToken.isEmpty()) {
+                                emitter.send(formattedToken);
+                            }
                         } catch (java.io.IOException e) {
                             emitter.completeWithError(e);
                         }
                     })
                     .onCompleteResponse(res -> {
-                        emitter.complete();
+                        try {
+                            // Gửi phần còn lại trong buffer
+                            if (!buffer.isEmpty()) {
+                                emitter.send(buffer.toString());
+                            }
+                            emitter.complete();
+                        } catch (java.io.IOException e) {
+                            emitter.completeWithError(e);
+                        }
                     })
                     .onError(error -> {
                         try {
@@ -58,6 +70,38 @@ public class ChatController {
         }
 
         return emitter;
+    }
+
+    private String formatToken(String token, StringBuilder buffer) {
+        buffer.append(token);
+        String result = "";
+
+        // Xử lý dấu chấm + khoảng trắng + chữ hoa
+        if (buffer.toString().matches(".*\\.\\s+[A-ZĐ].*")) {
+            int lastDotIndex = buffer.lastIndexOf(".");
+            if (lastDotIndex != -1 && lastDotIndex + 2 < buffer.length()) {
+                result = buffer.substring(0, lastDotIndex + 2) + "\n";
+                buffer.delete(0, lastDotIndex + 2);
+            }
+        }
+        // Xử lý dấu hỏi + khoảng trắng
+        else if (buffer.toString().matches(".*\\?\\s.*")) {
+            int qIndex = buffer.lastIndexOf("?");
+            if (qIndex != -1 && qIndex + 1 < buffer.length()) {
+                result = buffer.substring(0, qIndex + 1) + "\n";
+                buffer.delete(0, qIndex + 1);
+            }
+        }
+        // Xử lý dấu chấm than + khoảng trắng
+        else if (buffer.toString().matches(".*!\\s.*")) {
+            int eIndex = buffer.lastIndexOf("!");
+            if (eIndex != -1 && eIndex + 1 < buffer.length()) {
+                result = buffer.substring(0, eIndex + 1) + "\n";
+                buffer.delete(0, eIndex + 1);
+            }
+        }
+
+        return result;
     }
 
     private String buildErrorMessage(Throwable error) {
